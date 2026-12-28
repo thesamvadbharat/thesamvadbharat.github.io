@@ -13,6 +13,50 @@ a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;backgroun
 h1,h2,h3{text-transform:uppercase;font-family:var(--d);font-weight:400;line-height:1.05}
 :focus-visible{outline:2px solid var(--ac);outline-offset:3px}
 </style></head><body>
+<canvas id="burn" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:99999;background:#f4ead8;touch-action:none"></canvas>
+<script>
+/* opening paper-burn: cream page burns away from the top-right corner */
+(function(){
+ const c=document.getElementById("burn");let seen=false;
+ try{seen=sessionStorage.getItem("burned")}catch(e){}
+ if(seen||location.hash.length>1){c.remove();return}
+ document.head.insertAdjacentHTML("beforeend","<style>#veil{display:none!important}</style>");
+ const W=innerWidth,H=innerHeight,d=Math.min(devicePixelRatio||1,2),g=c.getContext("2d");
+ c.width=W*d;c.height=H*d;
+ const cover=document.createElement("canvas");cover.width=c.width;cover.height=c.height;
+ const p=cover.getContext("2d");p.scale(d,d);
+ p.fillStyle="#f4ead8";p.fillRect(0,0,W,H);p.textAlign="center";
+ const f=Math.min(W*.17,110);
+ function title(){p.fillStyle="#f4ead8";p.fillRect(0,0,W,H);p.fillStyle="#16110f";p.font=f+"px Anton,Impact,sans-serif";p.fillText("THE SAMVAD",W/2,H/2-f*.1);p.fillStyle="#c8231a";p.fillText("BHARAT",W/2,H/2+f*.98);p.fillStyle="#16110f";p.font="600 "+f*.36+"px Hind,sans-serif";p.fillText("संवाद",W/2,H/2+f*1.65)}
+ const mw=Math.ceil(W/3),mh=Math.ceil(H/3),mk=()=>{const x=document.createElement("canvas");x.width=mw;x.height=mh;return x};
+ const hole=mk(),fire=mk(),hg=hole.getContext("2d"),fg=fire.getContext("2d"),hd=hg.createImageData(mw,mh),fd=fg.createImageData(mw,mh);
+ const rnd=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)};
+ const noise=(x,y)=>{const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b,i=u*u*(3-2*u),j=v*v*(3-2*v);return (rnd(a,b)*(1-i)+rnd(a+1,b)*i)*(1-j)+(rnd(a,b+1)*(1-i)+rnd(a+1,b+1)*i)*j};
+ const t=new Float32Array(mw*mh),diag=Math.hypot(mw,mh);
+ for(let y=0;y<mh;y++)for(let x=0;x<mw;x++)t[y*mw+x]=Math.hypot(mw-x,y)/diag+(noise(x/22,y/22)-.5)*.28+(noise(x/6,y/6)-.5)*.09;
+ let start=0,done=false;
+ function end(){if(done)return;done=true;c.remove();try{sessionStorage.setItem("burned","1")}catch(e){}}
+ c.onclick=end;
+ function frame(now){if(done)return;if(!start)start=now;
+  const k=Math.min(1,(now-start)/2800),front=-.2+k*1.5;
+  for(let i=0;i<t.length;i++){const e=t[i]-front,o=i*4;
+   hd.data[o+3]=e<0?255:0;
+   let r=0,gr=0,b=0,a=0;
+   if(e>-.035&&e<0){const q=1+e/.035;r=255;gr=90+150*q;b=20+120*q*q;a=255*q}
+   else if(e>=0&&e<.025){r=255;gr=200-4000*e;b=30;a=255}
+   else if(e>=.025&&e<.075){const q=(e-.025)/.05;r=90-50*q;gr=35-20*q;b=10;a=235*(1-q)}
+   fd.data[o]=r;fd.data[o+1]=gr;fd.data[o+2]=b;fd.data[o+3]=a}
+  hg.putImageData(hd,0,0);fg.putImageData(fd,0,0);
+  c.style.background="transparent";
+  g.globalCompositeOperation="source-over";g.clearRect(0,0,c.width,c.height);g.drawImage(cover,0,0);
+  g.globalCompositeOperation="destination-out";g.drawImage(hole,0,0,c.width,c.height);
+  g.globalCompositeOperation="source-over";g.drawImage(fire,0,0,c.width,c.height);
+  k<1?requestAnimationFrame(frame):end()}
+ function go(){if(done||go.on)return;go.on=1;title();g.drawImage(cover,0,0);setTimeout(()=>requestAnimationFrame(frame),600)}
+ (document.fonts?document.fonts.load("40px Anton"):Promise.resolve()).then(go,go);setTimeout(go,900);
+})();
+</script>
+
 
 <style>
 #veil{position:fixed;inset:0;z-index:60;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .7s}

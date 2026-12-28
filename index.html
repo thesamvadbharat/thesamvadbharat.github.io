@@ -233,7 +233,7 @@ figure{animation:swing 5s ease-in-out infinite;transform-origin:50% 0}
 @media(prefers-reduced-motion:reduce){h1 b,.fx{opacity:1;transform:none;translate:none;rotate:none}}
 </style>
 <style>
-#admin{position:fixed;inset:0;z-index:58;background:#140908;color:#fff5e1;overflow:auto;padding:20px}#admin[hidden],#admin [hidden]{display:none}
+#admin{position:fixed;inset:0;z-index:58;background:#140908;color:#fff5e1;overflow:auto;padding:20px}#admin[hidden],#admin [hidden]{display:none!important}
 #admin .box{max-width:560px;margin:auto;display:grid;gap:16px}#admin form{background:#fff5e1;color:#140908;padding:20px;display:grid;gap:12px}
 #admin label{display:grid;gap:4px;font-weight:700;font-size:14px}#admin input,#admin select,#admin textarea{font:400 16px "Hind",sans-serif;color:#140908;background:#fff;border:1px solid #c9b99d;padding:10px;width:100%}
 #admin textarea{min-height:200px}#amsg{font-weight:700;min-height:1.5em;color:#f2b134}#mine div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #3a2320;padding:8px 0}#mine button,#logout{color:#ff7a5c}
@@ -243,6 +243,7 @@ figure{animation:swing 5s ease-in-out infinite;transform-origin:50% 0}
 <p id="amsg" role="status"></p>
 <form id="login"><label>Email<input id="em" type="email" autocomplete="username" required></label><label>Password<input id="pw" type="password" autocomplete="current-password" required></label><button class="cta">Log in</button></form>
 <div id="desk2" class="box" hidden>
+<div id="stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center"></div>
 <form id="add"><label>Title<input id="atitle" required></label>
 <label>Category<select id="acat"><option>Politics</option><option>Society</option><option>Geopolitics</option><option>Post</option></select></label>
 <label>Article or caption<textarea id="abody" required></textarea></label>
@@ -392,7 +393,7 @@ function showArticles(all){const list=$("#list"),chips=$("#chips");
  const draw=cat=>{list.textContent="";all.filter(a=>!cat||a.category===cat).forEach(a=>{const c=el("button","acard");
   if(safe(a.image)){const im=el("img");im.src=a.image;im.alt="";im.onerror=()=>im.remove();c.append(im)}
   c.append(el("small",0,[a.category,a.date].filter(Boolean).join(" · ")),el("h3",0,a.title),el("span",0,a.body.length>140?a.body.slice(0,140)+"…":a.body),el("b",0,"Read article →"));
-  c.onclick=()=>open({cat:[a.category,a.date].filter(Boolean).join(" · "),title:a.title,body:a.body,image:safe(a.image),file:safe(a.file)});list.append(c)});
+  c.onclick=()=>countRead(a.id)||open({cat:[a.category,a.date].filter(Boolean).join(" · "),title:a.title,body:a.body,image:safe(a.image),file:safe(a.file)});list.append(c)});
   [...chips.children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===cat))};
  ["",...new Set(all.map(a=>a.category).filter(Boolean))].forEach(cat=>{const b=el("button",0,cat||"All");b.dataset.c=cat;b.onclick=()=>draw(cat);chips.append(b)});
  if(all.length)draw("");else list.textContent="New articles are coming soon."}
@@ -414,11 +415,22 @@ async function loadArticles(){let all;
  else{const r=await fetch("articles.txt",{cache:"no-store"});if(!r.ok)throw 0;all=parseArticles(await r.text())}
  $("#chips").textContent="";showArticles(all);shown=all;mine()}
 const reload=()=>loadArticles().catch(()=>$("#list").textContent="Articles could not load. Please try again after some time.");
+/* count one read per article per browser tab; the logged-in admin is not counted */
+function countRead(id){if(!online||token||!id)return;let v="";try{if(sessionStorage.getItem("read"+id))return;v=localStorage.getItem("vid")||"";if(!v){v=Math.random().toString(36).slice(2,14);localStorage.setItem("vid",v)}sessionStorage.setItem("read"+id,"1")}catch(e){}
+ api("/rest/v1/reads",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({article_id:id,visitor:v||"unknown"})}).catch(()=>{})}
+async function readCounts(){if(!token)return;try{const rows=await api("/rest/v1/rpc/article_reads",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+ $$("#mine div").forEach(d=>{const r=rows.find(x=>String(x.article_id)===d.dataset.id);d.querySelector("small").textContent="Read by "+(r?r.readers:0)})}catch(e){$$("#mine small").forEach(n=>n.textContent="Read count not set up yet")}}
 function mine(){const box=$("#mine");box.textContent="";if(!online)return;shown.forEach(a=>{const d=el("div"),b=el("button",0,"Delete");b.type="button";
  b.onclick=async()=>{if(b.textContent==="Delete"){b.textContent="Tap again to delete";return}
   try{const gone=await api("/rest/v1/articles?id=eq."+a.id,{method:"DELETE",headers:{Prefer:"return=representation"}});if(!gone.length)throw new Error("Not allowed");say("Deleted.");reload()}catch(e){say("Could not delete: "+e.message)}};
- d.append(el("span",0,a.title),b);box.append(d)})}
-function adminView(){$("#login").hidden=!online||!!token;$("#desk2").hidden=!online||!token;if(!online)say("Admin is not set up yet. Add the Supabase URL and key in index.html.")}
+ const t=el("span",0,a.title),n=el("small");n.style.cssText="display:block;color:#f2b134";t.append(n);d.dataset.id=a.id;d.append(t,b);box.append(d)});readCounts()}
+async function stats(){const box=$("#stats");try{const d=await api("/rest/v1/rpc/site_stats",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});box.textContent="";
+ [["total","Total visits"],["today","Today"],["people","People"]].forEach(([k,label])=>{const c=el("div",0,label),n=el("b",0,d[k]);c.style.cssText="border:1px solid #d63f1e;padding:10px";n.style.cssText="display:block;font:400 34px Anton,sans-serif;color:#f2b134";c.prepend(n);box.append(c)})}
+ catch(e){box.textContent="Visitor count is not set up yet."}}
+/* one visit per browser tab; the logged-in admin is not counted */
+function countVisit(){if(!online||token)return;let id="";try{if(sessionStorage.getItem("seen"))return;id=localStorage.getItem("vid")||"";if(!id){id=Math.random().toString(36).slice(2,14);localStorage.setItem("vid",id)}sessionStorage.setItem("seen","1")}catch(e){}
+ api("/rest/v1/visits",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({visitor:id||"unknown"})}).catch(()=>{})}
+function adminView(){if(token&&location.hash==="#admin"){stats();readCounts()}$("#login").hidden=!online||!!token;$("#desk2").hidden=!online||!token;if(!online)say("Admin is not set up yet. Add the Supabase URL and key in index.html.")}
 function adminRoute(){const on=location.hash==="#admin";$("#admin").hidden=!on;if(on){document.documentElement.style.overflow="hidden";adminView()}else if(location.hash!=="#share")document.documentElement.style.overflow=""}
 addEventListener("hashchange",adminRoute);
 $("#login").addEventListener("submit",async e=>{e.preventDefault();say("Logging in…");try{
@@ -432,7 +444,7 @@ $("#add").addEventListener("submit",async e=>{e.preventDefault();$("#pub").disab
  const row={title:$("#atitle").value.trim(),category:$("#acat").value,body:$("#abody").value.trim(),image:await upload($("#aimg")),file:await upload($("#apdf"))};
  await api("/rest/v1/articles",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row)});
  $("#add").reset();say("Published. It is now on the website.");reload()}catch(x){say("Not published: "+x.message)}$("#pub").disabled=false});
-reload();adminRoute();
+reload();adminRoute();countVisit();
 
 
 let last=0,prog=0;
